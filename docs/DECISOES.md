@@ -161,3 +161,23 @@ A parte 1 reúne as decisões de arquitetura; a parte 2, os pontos resolvidos na
 - **Escolha:** `pytest` na imagem do projeto e um banco temporário `licitadiff_teste`, criado e removido pelos testes.
 - **Alternativa descartada:** ambiente Python local, que exigiria instalação na máquina do avaliador.
 - **Consequência:** `make test` só depende do Docker.
+
+### D21. Subir o projeto não dispara a carga real
+
+- **Contexto:** com `catchup=False` e `start_date`, o Airflow 3 executa o último horário perdido assim que
+  vê a DAG. Um clone novo chamaria a API antes da demonstração. Isso foi observado durante a Fase 6.
+- **Escolha:** DAG sem `start_date` e `CronTriggerTimetable` com `run_immediately=timedelta(0)`. O valor
+  `False` não basta: na versão 3.3.2 ele ainda aceita um horário perdido há menos de 36 minutos (10% do intervalo).
+- **Alternativa descartada:** criar a DAG pausada, o que exigiria um passo manual para o agendamento funcionar.
+- **Consequência:** a primeira execução é manual ou no próximo horário. Depois dela, se o projeto ficar
+  desligado, o Airflow recupera o último horário perdido ao religar, e o watermark cobre o período inteiro.
+
+### D22. Um único serviço constrói a imagem do Airflow
+
+- **Contexto:** com `build` em todos os serviços do Airflow, cada um exportava a mesma tag com um ID diferente.
+  O `docker compose up` seguinte via uma imagem nova, recriava os contêineres e interrompia tasks em andamento.
+- **Escolha:** só `airflow-init` tem `build`; os demais usam a imagem pronta, com `pull_policy: never`.
+- **Alternativa descartada:** publicar a imagem em um registro, o que exigiria uma conta externa.
+- **Consequência:** repetir `docker compose up -d` não reinicia nada, e o smoke test usa também `--no-recreate`.
+  Com `--build`, o Docker gera um ID novo mesmo sem mudanças e recria os contêineres. Uma task interrompida
+  assim é retomada pelo retry, sem perda nem duplicação, o que foi observado durante a carga real.

@@ -3,8 +3,10 @@
 name: licitadiff
 
 x-airflow-comum: &airflow-comum
-  build: ./airflow
+  # Só airflow-init constrói a imagem. Com `build` em todos, cada serviço exportaria a mesma tag com
+  # um ID diferente, e o próximo `docker compose up` recriaria os contêineres sem necessidade.
   image: licitadiff-airflow:3.3.2
+  pull_policy: never
   restart: unless-stopped
   environment: &airflow-env
     # Airflow
@@ -69,6 +71,8 @@ services:
 
   airflow-init:
     <<: *airflow-comum
+    build: ./airflow
+    pull_policy: missing
     restart: "no"
     entrypoint: /bin/bash
     command:
