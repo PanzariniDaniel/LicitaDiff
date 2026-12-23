@@ -252,7 +252,7 @@ prever atrasos e prorrogações.
 
 ## Vídeo
 
-[LINK DO VÍDEO]
+[Assistir ao vídeo no Google Drive](https://drive.google.com/file/d/1IHW6-2LqDogjIH-RGaylJZtbNyeLAU_3/view?usp=sharing)
 
 Acesso: o vídeo deve ser aberto pelo link, sem pedir permissão. Se o repositório for privado, o acesso
 é liberado ao usuário `reinaldocm-prof`.
