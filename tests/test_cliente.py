@@ -130,8 +130,9 @@ def test_erro_do_cliente_nao_e_repetido(status):
 def test_respeita_o_intervalo_entre_chamadas():
     servidor = Servidor(ok(numero=1, total=2), ok(numero=2, total=2))
     list(servidor.cliente(intervalo_segundos=3).paginas(6, INICIO, FIM))
-    (espera,) = servidor.esperas
-    assert 2.5 < espera <= 3
+    # A primeira também espera: a task anterior pode ter acabado de chamar a API.
+    assert len(servidor.esperas) == 2
+    assert all(2.5 < espera <= 3 for espera in servidor.esperas)
 
 
 def test_retry_after_em_data_ou_invalido():

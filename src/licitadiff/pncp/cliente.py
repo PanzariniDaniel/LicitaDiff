@@ -68,7 +68,9 @@ class ClientePNCP:
     ):
         self._config = config
         self._dormir = dormir
-        self._ultima_chamada: float | None = None
+        # Conta a partir da criação: cada task tem um cliente novo e não sabe quando a anterior fez a
+        # última chamada. Sem isso, a primeira chamada de uma modalidade sairia logo após a última da outra.
+        self._ultima_chamada = time.monotonic()
         self._http = httpx.Client(
             timeout=httpx.Timeout(60.0, connect=15.0),
             headers={"Accept": "application/json", "User-Agent": "LicitaDiff/1.0"},
@@ -166,8 +168,6 @@ class ClientePNCP:
         )
 
     def _respeitar_intervalo(self) -> None:
-        if self._ultima_chamada is None:
-            return
         falta = self._config.intervalo_segundos - (time.monotonic() - self._ultima_chamada)
         if falta > 0:
             self._dormir(falta)

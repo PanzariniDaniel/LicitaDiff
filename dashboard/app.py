@@ -111,6 +111,7 @@ def tem_dados(url: str) -> bool:
     return tem_estrutura(url) and consultar(
         url,
         "SELECT EXISTS (SELECT 1 FROM controle.execucao_ingestao)"
+        " OR EXISTS (SELECT 1 FROM controle.evento_task WHERE tipo = 'falha')"
         " OR EXISTS (SELECT 1 FROM silver.contratacao) AS existe",
     )[0]["existe"]
 
@@ -118,8 +119,35 @@ def tem_dados(url: str) -> bool:
 # ------------------------------------------------------------------ seções
 
 
+def mostrar_falha(url: str) -> None:
+    """Avisa quando a última execução falhou, mesmo que nenhuma modalidade tenha sido capturada."""
+    linhas = consultar(
+        url,
+        """
+        WITH ultima AS (
+            SELECT run_id, ocorrido_em FROM controle.evento_task
+            WHERE tipo = 'falha' ORDER BY ocorrido_em DESC LIMIT 1
+        )
+        -- O primeiro evento da execução é a causa; os seguintes são consequência.
+        SELECT e.task_id, e.erro, e.ocorrido_em
+        FROM controle.evento_task e JOIN ultima u USING (run_id)
+        WHERE e.tipo = 'falha' AND NOT EXISTS (
+            SELECT 1 FROM controle.execucao_ingestao i
+            WHERE i.run_id <> u.run_id AND i.iniciado_em > u.ocorrido_em
+        )
+        ORDER BY e.ocorrido_em LIMIT 1
+        """,
+    )
+    for linha in linhas:
+        st.error(
+            f"A última execução falhou em {formatar_data(linha['ocorrido_em'])}, na etapa "
+            f"`{linha['task_id']}`. Os dados abaixo podem estar desatualizados."
+        )
+        st.code(linha["erro"] or "sem detalhes", language=None, wrap_lines=True)
+
+
 def mostrar_execucao(url: str) -> None:
-    st.subheader("Última execução por modalidade")
+    st.subheader("Última captura por modalidade")
     linhas = consultar(
         url,
         """
@@ -139,15 +167,15 @@ def mostrar_execucao(url: str) -> None:
             {
                 "Modalidade": MODALIDADES.get(linha["modalidade_id"], linha["modalidade_id"]),
                 "Estado": situacoes.get(linha["status"], "sem execução"),
-                "Início": formatar_data(linha["iniciado_em"]) if linha["iniciado_em"] else "",
-                "Páginas": linha["paginas"],
-                "Lidos": linha["lidos"],
-                "Versões novas": linha["novos"],
                 "Coberto até (watermark)": (
                     linha["data_coberta"].strftime("%d/%m/%Y")
                     if linha["data_coberta"]
                     else "ainda não"
                 ),
+                "Início": formatar_data(linha["iniciado_em"]) if linha["iniciado_em"] else "",
+                "Páginas": linha["paginas"],
+                "Lidos": linha["lidos"],
+                "Versões novas": linha["novos"],
             }
             for linha in linhas
         ],
@@ -279,7 +307,7 @@ def mostrar_volume(url: str) -> None:
     )
 
 
-def mostrar_prazos(url: str) -> None:
+def mostrar_prazos(url: str, demonstracao: bool) -> None:
     st.subheader("Prazos que encerram em breve")
     linhas = consultar(
         url,
@@ -288,10 +316,12 @@ def mostrar_prazos(url: str) -> None:
                modalidade_nome, objeto, valor_estimado, numero_controle_pncp,
                count(*) OVER () AS total
         FROM gold.prazos_abertos
+        -- Com dados reais, um prazo pode vencer entre uma execução e outra.
+        WHERE %(demonstracao)s OR data_encerramento >= now()
         ORDER BY data_encerramento, numero_controle_pncp
         LIMIT %(limite)s
         """,
-        {"limite": LIMITE_PRAZOS},
+        {"limite": LIMITE_PRAZOS, "demonstracao": demonstracao},
     )
     if not linhas:
         st.info("Nenhuma contratação divulgada com prazo de propostas em aberto.")
@@ -339,11 +369,12 @@ def main() -> None:
             st.markdown(PRIMEIROS_PASSOS)
             return
 
+        mostrar_falha(url)
         mostrar_execucao(url)
         mostrar_indicadores(url)
         mostrar_mudancas(url)
         mostrar_volume(url)
-        mostrar_prazos(url)
+        mostrar_prazos(url, demonstracao=nome == DEMO)
     except psycopg.OperationalError:
         st.error("Não foi possível conectar ao banco. Confira os serviços com `docker compose ps`.")
 

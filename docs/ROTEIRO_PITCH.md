@@ -26,8 +26,8 @@ docker compose exec postgres psql -U postgres -d licitadiff_demo -c "DROP SCHEMA
 ### 1. Problema (1 min)
 
 > "Uma licitação publicada no PNCP muda depois: o prazo é prorrogado, o valor é corrigido, o processo
-> é suspenso. O portal mostra como ela está hoje, mas não o que mudou nem qual era o valor anterior.
-> O LicitaDiff guarda cada versão e responde isso."
+> é suspenso. O portal mostra como ela está hoje e registra que houve uma retificação, mas não qual
+> campo mudou nem qual era o valor anterior. O LicitaDiff guarda cada versão e responde isso."
 
 ### 2. Arquitetura (1,5 min)
 
@@ -73,7 +73,7 @@ docker compose exec airflow-scheduler airflow dags trigger licitadiff_pncp_demo 
 ```
 
 Enquanto roda (cerca de 50 s), passar aos dados reais. Voltar e mostrar a execução vermelha, o log com
-as tentativas e o watermark inalterado no dashboard.
+as tentativas e, no dashboard, o aviso da falha com o watermark inalterado.
 
 > "A falha é o esperado. O watermark não avançou, então a próxima execução cobre o período."
 
@@ -108,8 +108,9 @@ A janela vem de `controle.watermark`. Com `data_interval`, uma execução com fa
 que a seguinte não cobriria, e um disparo manual teria um intervalo sem sentido.
 
 **3. E se a mesma contratação voltar ao valor antigo (A, B, A)?**
-São três versões, porque a data de atualização entra no hash, e duas mudanças. Há teste para isso em
-`tests/test_bronze.py`.
+São três versões, porque a data de atualização entra no hash (`test_a_b_a_gera_tres_versoes`, em
+`tests/test_bronze.py`), e duas mudanças: a situação que vai e volta em `test_mudancas_campo_a_campo`,
+em `tests/test_silver.py`.
 
 **4. E se as versões chegarem fora de ordem?**
 `silver.recalcular` apaga a Silver daquela chave e a recria de todas as versões da Bronze, ordenadas
@@ -128,6 +129,10 @@ mudança (no prazo, pela contratação e data de encerramento). Reconstruir tudo
 429, 5xx, timeout e erro de rede são repetidos pelo `tenacity`, com backoff, jitter e `Retry-After`,
 e depois pelo retry da task. Outros status, como 400 e 422, viram `ErroDefinitivo`, que a DAG converte
 em `AirflowFailException`. A qualidade reprovada também não é repetida.
+
+**Se perguntarem: "o PNCP já não tem um histórico?"**
+Tem. Ele registra o tipo do evento, a data e, às vezes, uma justificativa, mas não o campo alterado nem
+o valor anterior. Também é consultado uma contratação por vez, sem alertas.
 
 **8. Isso escala para o país todo?**
 Do jeito atual, não sem ajustes. São Paulo sozinho tem 246 páginas em 7 dias, cerca de 26 minutos com o

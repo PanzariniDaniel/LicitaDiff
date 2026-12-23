@@ -5,7 +5,8 @@ name: licitadiff
 x-airflow-comum: &airflow-comum
   # Só airflow-init constrói a imagem. Com `build` em todos, cada serviço exportaria a mesma tag com
   # um ID diferente, e o próximo `docker compose up` recriaria os contêineres sem necessidade.
-  image: licitadiff-airflow:3.3.2
+  # O nome do projeto entra na tag para que dois clones não sobrescrevam a imagem um do outro.
+  image: ${COMPOSE_PROJECT_NAME:-licitadiff}-airflow:3.3.2
   pull_policy: never
   restart: unless-stopped
   environment: &airflow-env
@@ -125,7 +126,6 @@ services:
 
   simulador:
     build: ./simulador
-    image: licitadiff-simulador
     restart: unless-stopped
     environment:
       PNCP_UF: ${PNCP_UF:-ES}
@@ -139,7 +139,6 @@ services:
 
   dashboard:
     build: ./dashboard
-    image: licitadiff-dashboard
     restart: unless-stopped
     environment:
       LICITADIFF_DB_URL: postgresql://licitadiff:${LICITADIFF_DB_PASSWORD:-licitadiff}@postgres:5432/licitadiff

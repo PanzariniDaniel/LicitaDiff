@@ -158,17 +158,23 @@ def test_qualidade_aprova_lote_bom_e_lote_vazio(config, conexao):
     assert qualidade.validar(config, "run-sem-novidades") == {"lote": 0, "rejeitados": 0}
 
 
-@pytest.mark.parametrize(("bons", "aprovado"), [(19, False), (20, True)])
+@pytest.mark.parametrize(("bons", "aprovado"), [(38, False), (39, True)])
 def test_qualidade_limita_os_rejeitados_a_menos_de_5_por_cento(config, conexao, bons, aprovado):
-    # 1 em 20 é exatamente 5% e reprova; 1 em 21 passa.
-    carregar(conexao, registro(numero="ruim", valorTotalEstimado=-1))
+    # 2 em 40 são exatamente 5% e reprovam; 2 em 41 passam.
+    carregar(conexao, *[registro(numero=f"ruim{i}", valorTotalEstimado=-1) for i in range(2)])
     carregar(conexao, *[registro(numero=f"n{i}") for i in range(bons)])
     silver.transformar(config)
     if aprovado:
-        assert qualidade.validar(config, "run-1")["rejeitados"] == 1
+        assert qualidade.validar(config, "run-1")["rejeitados"] == 2
     else:
-        with pytest.raises(ErroDefinitivo, match=r"1 de 20 registros do lote rejeitados \(5.0%"):
+        with pytest.raises(ErroDefinitivo, match=r"2 de 40 registros do lote rejeitados \(5.0%"):
             qualidade.validar(config, "run-1")
+
+
+def test_um_unico_rejeitado_em_lote_pequeno_nao_bloqueia_a_gold(config, conexao):
+    carregar(conexao, registro(numero="ruim", valorTotalEstimado=-1))
+    silver.transformar(config)
+    assert qualidade.validar(config, "run-1") == {"lote": 1, "rejeitados": 1}
 
 
 def test_qualidade_bloqueia_uf_e_valor_errados(config, conexao):

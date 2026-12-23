@@ -3,7 +3,7 @@
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from licitadiff.erros import ErroDefinitivo
@@ -63,6 +63,13 @@ class Config:
     def data_referencia(self) -> date:
         """Data do cenário, na demonstração, ou o dia atual em Brasília."""
         return self.data_fixa or datetime.now(FUSO).date()
+
+    @property
+    def instante_referencia(self) -> datetime:
+        """Momento a partir do qual um prazo conta como aberto: agora ou o início do dia do cenário."""
+        if self.data_fixa:
+            return datetime.combine(self.data_fixa, time.min, FUSO)
+        return datetime.now(FUSO)
 
 
 def ler_modalidades(texto: str) -> tuple[int, ...]:

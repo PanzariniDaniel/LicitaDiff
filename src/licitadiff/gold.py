@@ -22,7 +22,7 @@ def reconstruir(config: Config, tabela: str) -> int:
     with conectar(config.db_url) as conexao, conexao.transaction():
         conexao.execute(sql.SQL("DELETE FROM {}").format(sql.Identifier("gold", tabela)))
         linhas = conexao.execute(
-            ler_sql(f"gold_{tabela}"), {"data_referencia": config.data_referencia}
+            ler_sql(f"gold_{tabela}"), {"instante_referencia": config.instante_referencia}
         ).rowcount
     log.info("gold.%s: %d linhas.", tabela, linhas)
     return linhas

@@ -9,8 +9,9 @@ Combina os temas CDC (4.1) e arquitetura Medalhão (4.2).
 
 Licitações publicadas no Portal Nacional de Contratações Públicas (PNCP) mudam depois da publicação:
 prazos são prorrogados, valores são corrigidos, processos são suspensos, revogados ou anulados.
-Uma consulta comum mostra o estado atual, mas não o que mudou, quando mudou nem qual era o valor
-anterior. Gestores, fornecedores e órgãos de controle precisam acompanhar isso manualmente.
+Uma consulta comum mostra o estado atual. O histórico do portal registra que houve uma retificação e
+quando, mas não qual campo mudou nem qual era o valor anterior. Gestores, fornecedores e órgãos de
+controle precisam acompanhar isso manualmente.
 
 ## O que o pipeline entrega
 
@@ -110,7 +111,7 @@ Abra o dashboard, escolha o banco de demonstração e veja a linha do tempo das 
 | `cenario` | Resultado esperado |
 |---|---|
 | `instavel` | Recebe 429 e 500 no caminho, repete as chamadas e termina com sucesso |
-| `fora_do_ar` | **Falha, de propósito** (cerca de 50 s). O watermark não avança |
+| `fora_do_ar` | **Falha, de propósito** (cerca de 50 s). O watermark não avança e o dashboard avisa |
 
 **5. Dados reais do PNCP** (alguns minutos, há pelo menos 3 s entre chamadas):
 
@@ -135,9 +136,10 @@ Em 22/12/2026, ES, modalidades 4, 6, 8 e 9, janela de 7 dias:
 |---|---:|---:|---:|---:|
 | Carga inicial | 29 | 1.301 | 1.301 | 3 min 18 s |
 | Incremental, logo em seguida | 11 | 460 | 0 | 2 min 28 s |
+| Incremental, 40 minutos depois | 11 | 460 | 0 | 1 min 1 s |
 
-Os tempos dependem da latência da API. Na execução incremental nada havia mudado no PNCP, e nenhuma
-versão foi criada.
+Os tempos dependem da latência da API: outra carga inicial, no mesmo dia e com o mesmo volume, levou
+7 min 27 s. Nas execuções incrementais nada havia mudado no PNCP, e nenhuma versão foi criada.
 
 ### Testes
 
@@ -212,6 +214,13 @@ O contrato observado da API está em [`docs/API_PNCP.md`](docs/API_PNCP.md).
 | "PNCP_UF=..., mas o banco já tem dados de ..." | Volte à UF anterior ou limpe os bancos (abaixo) |
 | Mudei uma senha no `.env` e nada conecta | Senhas só valem na criação do volume: `docker compose down -v` |
 
+**Reconstruir a Silver a partir da Bronze.** Esvazie as quatro tabelas e dispare a DAG do banco
+correspondente. O resultado é idêntico, e nenhum alerta se repete:
+
+```bash
+docker compose exec postgres psql -U postgres -d licitadiff_demo -c "TRUNCATE silver.mudanca, silver.contratacao, silver.contratacao_versao, silver.rejeitado"
+```
+
 **Trocar de UF.** Um banco guarda uma única UF. Defina a nova `PNCP_UF` no `.env`, **apague os dados
 já carregados** (não há como desfazer) e rode `docker compose up -d`:
 
@@ -232,6 +241,8 @@ docker compose exec postgres psql -U postgres -d licitadiff_demo -c "DROP SCHEMA
   Ela é verificada pelos testes e pelo simulador.
 - A API ordena pela data de atualização. Um registro alterado durante a paginação pode escapar; a
   sobreposição reduz, mas não elimina, essa chance.
+- A Gold é bloqueada se 5% ou mais do lote for rejeitado, a partir de dois registros. Os alertas daquela
+  execução ficam para a seguinte.
 - A diferença entre estimado e homologado não equivale a economia: o homologado pode ser parcial.
 - O webhook foi testado com um substituto, e o tratamento de 429 e 500, com o simulador e os testes.
 - Sem autenticação: as portas são publicadas só em `127.0.0.1`.

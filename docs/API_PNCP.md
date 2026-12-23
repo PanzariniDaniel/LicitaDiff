@@ -46,6 +46,13 @@ Em ES, as páginas 7 e 12 do pregão levaram 4,9 s e 6,7 s, coerentes com a pág
 **Não observados nesta sondagem:** 429, 500 e páginas de 12 a 20 segundos. São tratados com base no
 relato da especificação e exercitados pelo simulador.
 
+## Histórico do próprio PNCP
+
+O portal expõe `/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{sequencial}/historico`, consultado uma vez em
+22/12/2026. Cada evento traz tipo (inclusão, retificação), categoria (contratação, item, documento,
+resultado), data, usuário e, às vezes, justificativa. Não traz o campo alterado nem o valor anterior.
+O pipeline não usa esse endpoint: ele exigiria uma chamada por contratação.
+
 ## Características dos dados
 
 - As datas vêm sem fuso (`2026-12-15T02:04:56`). São interpretadas como `America/Sao_Paulo`.

@@ -85,8 +85,10 @@ A parte 1 reúne as decisões de arquitetura; a parte 2, os pontos resolvidos na
 - **Contexto:** a especificação não define "lote".
 - **Escolha:** as versões gravadas na Bronze pela execução atual (`run_id`). Sem versões novas, a proporção é zero.
 - **Alternativa descartada:** contar em memória o que a task transformou, número que mudaria em um retry.
-- **Consequência:** em lotes com menos de 20 versões, um único rejeitado bloqueia a Gold naquela execução.
-  A seguinte a libera, porque rejeitados nunca chegam à Gold.
+- **Exceção:** a regra exige ao menos dois rejeitados. Só com o percentual, um registro ruim em um lote
+  com até 20 versões, comum nas execuções incrementais, bloquearia a Gold, contra a regra de que "um
+  registro ruim não derruba o lote". A revisão independente reproduziu isso.
+- **Consequência:** quando a Gold é bloqueada, a execução seguinte a libera, porque rejeitados nunca chegam à Gold.
 
 ### D11. O que é rejeitado e o que bloqueia
 
@@ -144,8 +146,11 @@ A parte 1 reúne as decisões de arquitetura; a parte 2, os pontos resolvidos na
 
 - **Contexto:** valores e datas podem ser nulos ou zero.
 - **Escolha:** a variação de valor só é avaliada com os dois valores maiores que zero; o encerramento só
-  gera alerta se já havia uma data anterior. Prazos usam dias de calendário, e o dia de referência conta.
-- **Alternativa descartada:** tratar a primeira informação de um campo como alteração.
+  gera alerta se já havia uma data anterior. Prazos contam dias de calendário, mas só estão abertos se o
+  encerramento ainda não passou: a referência é o instante da execução ou, na demonstração, o início do dia.
+- **Alternativa descartada:** tratar a primeira informação de um campo como alteração. Para os prazos,
+  comparar só o dia, como na primeira versão: 16 dos 25 alertas da primeira carga real eram de prazos
+  que já tinham encerrado naquele dia.
 - **Consequência:** o preenchimento de um campo aparece na linha do tempo, sem gerar alerta.
 
 ### D19. Notificação "pelo menos uma vez"
@@ -188,3 +193,18 @@ A parte 1 reúne as decisões de arquitetura; a parte 2, os pontos resolvidos na
 - **Escolha:** listar os nove.
 - **Alternativa descartada:** escolher seis por conta própria, com o risco de omitir o que o avaliador procura.
 - **Consequência:** a tabela é um pouco maior e cobre qualquer recorte de seis.
+
+### D24. Intervalo entre chamadas de tasks diferentes
+
+- **Contexto:** cada task cria um cliente HTTP e não sabe quando a anterior fez a última chamada. O pool
+  impede chamadas simultâneas, mas entre uma modalidade e a seguinte passavam de 0,3 a 1,2 s, e não 3 s.
+- **Escolha:** o cliente conta o intervalo desde a própria criação, então a primeira chamada também espera.
+- **Alternativa descartada:** guardar no banco o horário da última chamada, um estado a mais para poucos segundos.
+- **Consequência:** cerca de 15 s a mais por execução real.
+
+### D25. Aviso de falha no dashboard
+
+- **Contexto:** se `verificar_fonte` falha, nenhuma captura é registrada, e a tela repetia o "sucesso" anterior.
+- **Escolha:** mostrar a primeira falha da última execução em `controle.evento_task`, até que outra comece a capturar.
+- **Alternativa descartada:** ler o estado no banco do Airflow, o que acoplaria o dashboard ao orquestrador.
+- **Consequência:** uma falha sem callback, como a morte do processo da task, só aparece no Airflow.

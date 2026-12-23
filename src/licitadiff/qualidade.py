@@ -9,6 +9,8 @@ from licitadiff.erros import ErroDefinitivo
 log = logging.getLogger(__name__)
 
 LIMITE_REJEITADOS_PCT = 5
+# Em um lote pequeno, um único registro ruim já passaria do limite percentual.
+MINIMO_REJEITADOS = 2
 
 
 def validar(config: Config, run_id: str) -> dict:
@@ -26,7 +28,7 @@ def validar(config: Config, run_id: str) -> dict:
         ).fetchone()
 
     problemas = [f"{nome}: {violacoes}" for nome, violacoes in verificacoes if violacoes]
-    if rejeitados * 100 >= LIMITE_REJEITADOS_PCT * lote and lote:
+    if rejeitados >= MINIMO_REJEITADOS and rejeitados * 100 >= LIMITE_REJEITADOS_PCT * lote:
         problemas.append(
             f"{rejeitados} de {lote} registros do lote rejeitados "
             f"({100 * rejeitados / lote:.1f}%; o limite é menos de {LIMITE_REJEITADOS_PCT}%)"

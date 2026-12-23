@@ -1,7 +1,7 @@
 """Gold e alertas, conferidos contra um conjunto pequeno calculado à mão."""
 
 import dataclasses
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal as D
 
 import httpx
@@ -9,6 +9,7 @@ import pytest
 from conftest import registro
 
 from licitadiff import alertas, bronze, gold, silver
+from licitadiff.config import FUSO
 from licitadiff.erros import ErroTransitorio
 
 ALFA = {"cnpj": "1", "razaoSocial": "ALFA"}
@@ -108,6 +109,17 @@ def test_prazos_abertos(config, conexao):
     assert consultar(
         conexao, "SELECT numero_controle_pncp, dias_restantes FROM gold.prazos_abertos ORDER BY 1"
     ) == [("A", 2), ("B", 0)]
+
+
+def test_com_dados_reais_prazo_vencido_ha_uma_hora_nao_esta_aberto(config, conexao):
+    agora = datetime.now(FUSO)
+    vencido, aberto = (
+        registro(chave, dataEncerramentoProposta=f"{agora + diferenca:%Y-%m-%dT%H:%M:%S}")
+        for chave, diferenca in (("A", timedelta(hours=-1)), ("B", timedelta(hours=1)))
+    )
+    assert processar(dataclasses.replace(config, data_fixa=None), conexao, vencido, aberto) == 1
+    for tabela in ("gold.prazos_abertos", "gold.alerta"):
+        assert consultar(conexao, f"SELECT numero_controle_pncp FROM {tabela}") == [("B",)]
 
 
 def test_alertas_e_mensagens(config, conexao):
