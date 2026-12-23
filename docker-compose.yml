@@ -1,0 +1,179 @@
+# LicitaDiff: sobe tudo com `docker compose up -d --build`, sem nenhum passo anterior.
+# As senhas abaixo são valores de desenvolvimento, para uso local. Para trocá-las, use um arquivo .env.
+name: licitadiff
+
+x-airflow-comum: &airflow-comum
+  build: ./airflow
+  image: licitadiff-airflow:3.3.2
+  restart: unless-stopped
+  environment: &airflow-env
+    # Airflow
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "4"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Sao_Paulo
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-licitadiff-segredo-local-de-desenvolvimento-com-64-caracteres-ok}
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-licitadiff-chave-local-de-desenvolvimento}
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:-airflow}@postgres:5432/airflow
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"
+    # Projeto
+    PYTHONPATH: /opt/licitadiff/src
+    PYTHONDONTWRITEBYTECODE: "1"
+    LICITADIFF_DB_URL: postgresql://licitadiff:${LICITADIFF_DB_PASSWORD:-licitadiff}@postgres:5432/licitadiff
+    LICITADIFF_DEMO_DB_URL: postgresql://licitadiff:${LICITADIFF_DB_PASSWORD:-licitadiff}@postgres:5432/licitadiff_demo
+    SIMULADOR_URL: http://simulador:8000
+    PNCP_BASE_URL: ${PNCP_BASE_URL:-https://pncp.gov.br/api/consulta}
+    PNCP_ENDPOINT: ${PNCP_ENDPOINT:-atualizacao}
+    PNCP_UF: ${PNCP_UF:-ES}
+    PNCP_MODALIDADES: ${PNCP_MODALIDADES:-4,6,8,9}
+    PNCP_INTERVALO_SEGUNDOS: ${PNCP_INTERVALO_SEGUNDOS:-3}
+    CARGA_INICIAL_DIAS: ${CARGA_INICIAL_DIAS:-7}
+    SOBREPOSICAO_DIAS: ${SOBREPOSICAO_DIAS:-1}
+    ALERTA_VARIACAO_VALOR_PCT: ${ALERTA_VARIACAO_VALOR_PCT:-20}
+    ALERTA_PRAZO_DIAS: ${ALERTA_PRAZO_DIAS:-3}
+    ALERTA_WEBHOOK_URL: ${ALERTA_WEBHOOK_URL:-}
+  volumes:
+    - ./dags:/opt/airflow/dags:ro
+    - ./src:/opt/licitadiff/src:ro
+    - airflow-logs:/opt/airflow/logs
+
+x-depende-do-init: &depende-do-init
+  postgres:
+    condition: service_healthy
+  airflow-init:
+    condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:-airflow}
+      LICITADIFF_DB_PASSWORD: ${LICITADIFF_DB_PASSWORD:-licitadiff}
+    volumes:
+      - postgres-dados:/var/lib/postgresql/data
+      - ./scripts/init_postgres.sh:/docker-entrypoint-initdb.d/init_postgres.sh:ro
+    healthcheck:
+      # Por TCP: durante a criação dos bancos o servidor só atende pelo socket local.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U licitadiff -d licitadiff_demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  airflow-init:
+    <<: *airflow-comum
+    restart: "no"
+    entrypoint: /bin/bash
+    command:
+      - -ec
+      - |
+        airflow db migrate
+        airflow pools set pncp_api 1 "Uma chamada por vez à API do PNCP"
+        airflow pools set simulador 1 "Uma chamada por vez ao simulador"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  airflow-apiserver:
+    <<: *airflow-comum
+    command: api-server
+    ports:
+      - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080"
+    depends_on: *depende-do-init
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+      start_interval: 3s
+
+  airflow-scheduler:
+    <<: *airflow-comum
+    command: scheduler
+    depends_on: *depende-do-init
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8974/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+      start_interval: 3s
+
+  airflow-dag-processor:
+    <<: *airflow-comum
+    command: dag-processor
+    depends_on: *depende-do-init
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 60s
+      timeout: 40s
+      retries: 5
+      start_period: 90s
+      start_interval: 10s
+
+  simulador:
+    build: ./simulador
+    image: licitadiff-simulador
+    restart: unless-stopped
+    environment:
+      PNCP_UF: ${PNCP_UF:-ES}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/saude', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+      start_interval: 2s
+
+  dashboard:
+    build: ./dashboard
+    image: licitadiff-dashboard
+    restart: unless-stopped
+    environment:
+      LICITADIFF_DB_URL: postgresql://licitadiff:${LICITADIFF_DB_PASSWORD:-licitadiff}@postgres:5432/licitadiff
+      LICITADIFF_DEMO_DB_URL: postgresql://licitadiff:${LICITADIFF_DB_PASSWORD:-licitadiff}@postgres:5432/licitadiff_demo
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8501/_stcore/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+      start_interval: 2s
+
+  # Só roda com `make test`: não sobe com `docker compose up`.
+  testes:
+    <<: *airflow-comum
+    profiles: ["testes"]
+    restart: "no"
+    working_dir: /opt/licitadiff
+    entrypoint: ["python", "-m", "pytest", "-p", "no:cacheprovider"]
+    command: ["tests"]
+    environment:
+      <<: *airflow-env
+      TESTE_DB_ADMIN_URL: postgresql://licitadiff:${LICITADIFF_DB_PASSWORD:-licitadiff}@postgres:5432/licitadiff_demo
+      PYTHONPATH: /opt/licitadiff/src:/opt/licitadiff/simulador
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - ./src:/opt/licitadiff/src:ro
+      - ./simulador:/opt/licitadiff/simulador:ro
+      - ./tests:/opt/licitadiff/tests:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-dados:
+  airflow-logs:

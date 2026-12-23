@@ -1,0 +1,5 @@
+httpx
+tenacity
+pydantic
+psycopg[binary]
+pytest
