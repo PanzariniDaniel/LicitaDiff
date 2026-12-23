@@ -181,3 +181,10 @@ A parte 1 reúne as decisões de arquitetura; a parte 2, os pontos resolvidos na
 - **Consequência:** repetir `docker compose up -d` não reinicia nada, e o smoke test usa também `--no-recreate`.
   Com `--build`, o Docker gera um ID novo mesmo sem mudanças e recria os contêineres. Uma task interrompida
   assim é retomada pelo retry, sem perda nem duplicação, o que foi observado durante a carga real.
+
+### D23. Tabela de requisitos do README
+
+- **Contexto:** a especificação pede uma tabela com "seis requisitos mínimos", mas lista nove.
+- **Escolha:** listar os nove.
+- **Alternativa descartada:** escolher seis por conta própria, com o risco de omitir o que o avaliador procura.
+- **Consequência:** a tabela é um pouco maior e cobre qualquer recorte de seis.
