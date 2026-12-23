@@ -3,7 +3,6 @@
 **O que mudou nas licitações públicas, quando mudou e qual era o valor anterior.**
 
 Projeto final da disciplina de Orquestração de Workflows (pós-graduação em Engenharia de IA e MLOps).
-Combina os temas CDC (4.1) e arquitetura Medalhão (4.2).
 
 ## Problema
 
@@ -254,5 +253,4 @@ prever atrasos e prorrogações.
 
 [Assistir ao vídeo no Google Drive](https://drive.google.com/file/d/1IHW6-2LqDogjIH-RGaylJZtbNyeLAU_3/view?usp=sharing)
 
-Acesso: o vídeo deve ser aberto pelo link, sem pedir permissão. Se o repositório for privado, o acesso
-é liberado ao usuário `reinaldocm-prof`.
+Acesso: o vídeo deve ser aberto pelo link, sem pedir permissão.
