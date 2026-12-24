@@ -4,6 +4,8 @@
 
 Projeto final da disciplina de Orquestração de Workflows (pós-graduação em Engenharia de IA e MLOps).
 
+**Aluno:** Daniel Monteiro Panzarini · **Matrícula:** 263025
+
 ## Problema
 
 Licitações publicadas no Portal Nacional de Contratações Públicas (PNCP) mudam depois da publicação:
